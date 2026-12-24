@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0c0a09">
+<title>۴۰۴ | حساب کاربری</title>
+<link href="https://fonts.googleapis.com/css2?family=Lalezar&family=Vazirmatn:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none!important}
+body{font-family:Vazirmatn,Tahoma,sans-serif;background:linear-gradient(180deg,#3a1a06 0,#140d09 420px,#0b0a0a) fixed;color:#f8f3ed;line-height:1.9;min-height:100vh}
+main{width:min(520px,100% - 32px);margin:auto;padding:20px 0 50px}
+a{color:#ffa21a}
+h1,h2{font-family:Lalezar,Vazirmatn,sans-serif;font-weight:400;color:#ff9416;text-align:center}
+h1{font-size:2rem;margin:8px 0 18px}
+h2{font-size:1.4rem;margin:26px 0 4px}
+.box{background:linear-gradient(160deg,#2a2421,#141110);border:1px solid #453a33;border-radius:24px;padding:20px;margin-top:16px;box-shadow:0 8px 0 #050403,0 22px 34px rgba(0,0,0,.55)}
+label{display:block;margin-top:12px;font-weight:500}
+input,textarea{width:100%;margin-top:4px;padding:11px 14px;border-radius:14px;border:1px solid #4a3f38;background:#0f0d0c;color:inherit;font:inherit;font-size:16px}
+input:focus,textarea:focus{outline:2px solid #ff7a00}
+button{font:700 1rem Vazirmatn,Tahoma,sans-serif;cursor:pointer;border:0;border-radius:14px;padding:9px 18px;background:linear-gradient(180deg,#ffc329,#ff6a00);color:#1c0b00}
+button:disabled{opacity:.6}
+button.wide{width:100%;margin-top:20px}
+button.plain{background:#342d29;color:#f8f3ed;border:1px solid #4a3f38}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.muted{color:#c4b9ae;font-size:.85rem}
+.text{white-space:pre-wrap;overflow-wrap:anywhere}
+.badge{padding:0 12px;border-radius:30px;font-size:.82rem;font-weight:700;white-space:nowrap}
+.pending{background:#3a2c0a;color:#ffd35c}.accepted{background:#0f2a18;color:#35ef75}.rejected{background:#2d1212;color:#ff6b6b}.done{background:#10243a;color:#6cc4ff}
+#msg{position:sticky;top:8px;z-index:2;padding:8px 14px;border-radius:14px;text-align:center;background:#2d1212;color:#ff8a8a}
+#msg.ok{background:#0f2a18;color:#35ef75}
+</style>
+</head>
+<body>
+<main>
+<p><a href="index.html">› بازگشت به سایت</a></p>
+<h1>حساب کاربری ۴۰۴</h1>
+<div id="msg" role="alert" hidden></div>
+
+<section id="guest" hidden>
+ <div class="tabs"><button type="button" id="tabLogin">ورود</button><button type="button" id="tabReg" class="plain">ساخت حساب</button></div>
+ <form class="box" id="auth">
+  <div id="names" hidden>
+   <label>نام<input name="first" autocomplete="given-name" maxlength="40"></label>
+   <label>نام خانوادگی<input name="last" autocomplete="family-name" maxlength="40"></label>
+  </div>
+  <label>شماره تلفن<input name="phone" type="tel" dir="ltr" inputmode="tel" autocomplete="username" placeholder="09123456789" required></label>
+  <label>رمز<input name="password" type="password" dir="ltr" autocomplete="current-password" required></label>
+  <button class="wide" id="authBtn">ورود</button>
+  <p class="muted" style="margin-top:14px">رمز را فراموش کرده‌اید؟ با ۰۹۲۱۰۹۱۲۴۰۴ تماس بگیرید.</p>
+ </form>
+</section>
+
+<section id="panel" hidden>
+ <div class="row"><b id="hello"></b><span><button type="button" class="plain" id="reload">تازه‌سازی</button> <button type="button" class="plain" id="logout">خروج</button></span></div>
+ <form class="box" id="newProject">
+  <label>عنوان پروژه<input name="title" maxlength="100" required></label>
+  <label>توضیحات<textarea name="body" rows="4" maxlength="2000"></textarea></label>
+  <button class="wide">ثبت پروژه</button>
+ </form>
+ <h2 id="listTitle"></h2>
+ <div id="list"></div>
+ <div id="adminOnly" hidden>
+  <h2>مشتری‌ها</h2>
+  <div id="customers"></div>
+ </div>
+</section>
+</main>
+<script>
+var $ = function (id) { return document.getElementById(id); };
+var user = null, registering = false;
+var STATUS = {pending: 'در انتظار بررسی', accepted: 'پذیرفته شد', rejected: 'رد شد', done: 'انجام شد'};
+
+function say(text, ok) {
+  var m = $('msg');
+  m.textContent = text || '';
+  m.className = ok ? 'ok' : '';
+  m.hidden = !text;
+}
+function api(action, data) {
+  var opt = {credentials: 'same-origin', headers: {'X-App': '404'}};
+  if (data) { opt.method = 'POST'; opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(data); }
+  return fetch('api.php?a=' + action, opt).then(function (r) {
+    return r.json().catch(function () { throw new Error('سرور در دسترس نیست.'); }).then(function (j) {
+      if (!r.ok) { var e = new Error(j.error); e.status = r.status; throw e; }
+      return j;
+    });
+  }, function () { throw new Error('اتصال برقرار نشد. اینترنت را بررسی کنید.'); });
+}
+function oops(e) {
+  if (e.status === 401 && user) show(null);
+  say(e.message);
+}
+function el(tag, cls, text) {
+  var n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text !== undefined) n.textContent = text;
+  return n;
+}
+function button(label, plain, fn) {
+  var b = el('button', plain ? 'plain' : '', label);
+  b.type = 'button';
+  b.onclick = fn;
+  return b;
+}
+function phoneLink(p) { var a = el('a', '', p); a.href = 'tel:' + p; a.dir = 'ltr'; return a; }
+
+function setMode(reg) {
+  registering = reg;
+  $('names').hidden = !reg;
+  $('tabLogin').className = reg ? 'plain' : '';
+  $('tabReg').className = reg ? '' : 'plain';
+  $('authBtn').textContent = reg ? 'ساخت حساب' : 'ورود';
+  var f = $('auth').elements;
+  f.first.required = f.last.required = reg;
+  f.password.autocomplete = reg ? 'new-password' : 'current-password';
+  f.password.minLength = reg ? 6 : 0;
+  say('');
+}
+$('tabLogin').onclick = function () { setMode(false); };
+$('tabReg').onclick = function () { setMode(true); };
+
+function show(u) {
+  user = u;
+  $('guest').hidden = !!u;
+  $('panel').hidden = !u;
+  $('list').textContent = $('customers').textContent = '';
+  if (!u) { setMode(false); return; }
+  $('hello').textContent = u.master ? 'پنل مدیر' : 'سلام ' + u.first + ' ' + u.last;
+  $('newProject').hidden = u.master;
+  $('adminOnly').hidden = !u.master;
+  $('listTitle').textContent = u.master ? 'پروژه‌های ثبت شده' : 'پروژه‌های من';
+  load();
+}
+function load() {
+  return api('list').then(function (r) {
+    var list = $('list');
+    list.textContent = '';
+    if (!r.projects.length) list.append(el('p', 'box muted', 'هنوز پروژه‌ای ثبت نشده است.'));
+    r.projects.forEach(function (p) {
+      var card = el('article', 'box'), head = el('div', 'row');
+      head.append(el('b', 'text', p.title), el('span', 'badge ' + p.status, STATUS[p.status]));
+      card.append(head);
+      if (user.master) {
+        var who = el('p', '', p.first + ' ' + p.last + ' — ');
+        who.append(phoneLink(p.phone));
+        card.append(who);
+      }
+      if (p.body) card.append(el('p', 'text', p.body));
+      card.append(el('p', 'muted', new Date(p.created * 1000).toLocaleDateString('fa-IR', {timeZone: 'Asia/Tehran'})));
+      if (user.master) {
+        var acts = el('div', 'row');
+        acts.style.justifyContent = 'flex-start';
+        var set = function (status, label, plain) {
+          acts.append(button(label, plain, function () {
+            api('status', {id: p.id, status: status}).then(load).catch(oops);
+          }));
+        };
+        if (p.status === 'pending') { set('accepted', 'قبول می‌کنم'); set('rejected', 'رد', true); }
+        else {
+          if (p.status === 'accepted') set('done', 'انجام شد');
+          set('pending', 'برگشت به انتظار', true);
+        }
+        card.append(acts);
+      }
+      list.append(card);
+    });
+    if (user.master) return loadCustomers();
+  }).catch(oops);
+}
+function loadCustomers() {
+  return api('customers').then(function (r) {
+    var box = $('customers');
+    box.textContent = '';
+    r.customers.forEach(function (c) {
+      var card = el('div', 'box row'), info = el('span', '', c.first + ' ' + c.last + ' — ');
+      info.append(phoneLink(c.phone));
+      card.append(info, button('رمز جدید', true, function () {
+        var pass = prompt('رمز جدید برای ' + c.first + ' ' + c.last + ' (حداقل ۶ کاراکتر):');
+        if (pass) api('reset', {id: c.id, password: pass}).then(function () { say('رمز عوض شد.', true); }).catch(oops);
+      }));
+      box.append(card);
+    });
+  });
+}
+function submit(form, fn) {
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var b = form.querySelector('button.wide');
+    b.disabled = true;
+    say('');
+    fn(Object.fromEntries(new FormData(form))).catch(oops).finally(function () { b.disabled = false; });
+  });
+}
+submit($('auth'), function (data) {
+  return api(registering ? 'register' : 'login', data).then(function (r) { $('auth').reset(); show(r.user); });
+});
+submit($('newProject'), function (data) {
+  return api('add', data).then(function () {
+    $('newProject').reset();
+    say('پروژه ثبت شد. بعد از بررسی، وضعیتش همین‌جا نمایش داده می‌شود.', true);
+    return load();
+  });
+});
+$('reload').onclick = function () { say(''); load(); };
+$('logout').onclick = function () { api('logout', {}).then(function () { say(''); show(null); }).catch(oops); };
+
+api('me').then(function (r) { show(r.user); }).catch(function (e) { show(null); say(e.message); });
+</script>
+</body>
+</html>
